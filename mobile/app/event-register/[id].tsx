@@ -17,11 +17,12 @@ import {
   Platform,
   Switch,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useLocalSearchParams, Stack, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/services/api';
 import { useAuthStore } from '../../src/store/authStore';
-import { COLORS, MOBILE_SCHEME } from '../../src/constants/config';
+import { COLORS } from '../../src/constants/config';
 
 interface EventDetails {
   id: number;
@@ -34,9 +35,47 @@ interface EventDetails {
   is_sold_out: boolean;
   is_free: boolean;
   price: number;
+  currency?: string;
   registration_open: boolean;
   disclaimer?: string;
   is_registered?: boolean;
+  // Installment configuration
+  installments_enabled?: boolean;
+  installment_config?: {
+    enabled: boolean;
+    min_amount: number;
+    options: {
+      installments: number;
+      frequency: string;
+      frequency_label: string;
+      amount_per_payment: number;
+    }[];
+  };
+  // Discount configuration
+  discount_enabled?: boolean;
+  discount_info?: {
+    mode: 'tiered' | 'bulk';
+    description: string;
+    tiers?: { [key: string]: number };
+    threshold?: number;
+    percent?: number;
+  };
+}
+
+interface PriceBreakdown {
+  label: string;
+  price: number;
+  original_price: number;
+  discount_percent: number;
+}
+
+interface PriceCalculation {
+  breakdown: PriceBreakdown[];
+  total: number;
+  original_total: number;
+  savings: number;
+  currency: string;
+  discount_applied: boolean;
 }
 
 interface GuestDetails {
@@ -67,6 +106,17 @@ export default function EventRegisterScreen() {
   // Validation state
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Installment state
+  const [paymentMode, setPaymentMode] = useState<'full' | 'installment'>('full');
+  const [selectedInstallment, setSelectedInstallment] = useState<number | null>(null);
+
+  // Price calculation state (for discounts)
+  const [priceCalculation, setPriceCalculation] = useState<PriceCalculation | null>(null);
+  const [isCalculatingPrice, setIsCalculatingPrice] = useState(false);
+
+  // Checkout WebView state
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+
   // Load event and pre-fill user data
   useEffect(() => {
     loadEvent();
@@ -95,6 +145,35 @@ export default function EventRegisterScreen() {
       setGuestDetails(guestDetails.slice(0, numberOfGuests));
     }
   }, [numberOfGuests]);
+
+  // Calculate price with discounts when attendees change
+  useEffect(() => {
+    if (event && !event.is_free && event.discount_enabled) {
+      calculatePrice();
+    }
+  }, [event, includePrimary, numberOfGuests]);
+
+  const calculatePrice = async () => {
+    if (!event || event.is_free) return;
+
+    setIsCalculatingPrice(true);
+    try {
+      const response = await api.calculateEventPrice(event.id, {
+        include_primary: includePrimary,
+        guest_count: numberOfGuests,
+      });
+
+      if (response.success) {
+        setPriceCalculation(response.data || response);
+      }
+    } catch (error) {
+      console.error('Failed to calculate price:', error);
+      // Fallback to simple calculation
+      setPriceCalculation(null);
+    } finally {
+      setIsCalculatingPrice(false);
+    }
+  };
 
   const loadEvent = async () => {
     try {
@@ -224,44 +303,37 @@ export default function EventRegisterScreen() {
           throw new Error(response.message || 'Registration failed');
         }
       } else {
-        // Paid event - create checkout session
-        // Send platform info so API can use correct return URLs
-        const response = await api.createCheckoutSession(event.id, {
-          ...registrationData,
-          platform: Platform.OS,
-        });
+        // Paid event - choose between full payment or installments
+        let response;
+
+        if (paymentMode === 'installment' && selectedInstallment && event.installments_enabled) {
+          // Create installment checkout session
+          const installmentOption = event.installment_config?.options.find(
+            (opt) => opt.installments === selectedInstallment
+          );
+
+          response = await api.createInstallmentCheckout(event.id, {
+            registration_data: registrationData,
+            installment_option: {
+              installments: selectedInstallment,
+              frequency: installmentOption?.frequency || 'monthly',
+            },
+          });
+        } else {
+          // Create regular checkout session
+          response = await api.createCheckoutSession(event.id, {
+            ...registrationData,
+            platform: Platform.OS,
+          });
+        }
 
         if (response.success && response.checkout_url) {
           if (Platform.OS === 'web') {
             // For web, redirect directly to Stripe checkout
             window.location.href = response.checkout_url;
           } else {
-            // For mobile, use in-app browser with deep link return
-            const WebBrowser = await import('expo-web-browser');
-
-            // Warm up the browser for faster loading
-            await WebBrowser.warmUpAsync();
-
-            try {
-              const result = await WebBrowser.openAuthSessionAsync(
-                response.checkout_url,
-                `${MOBILE_SCHEME}://`
-              );
-
-              // Handle the result when browser is closed
-              if (result.type === 'cancel' || result.type === 'dismiss') {
-                // User closed the browser without completing payment
-                Alert.alert(
-                  'Payment Incomplete',
-                  'You closed the payment window. Your registration was not completed.',
-                  [{ text: 'OK' }]
-                );
-              }
-              // If type is 'success', the deep link will be handled by the router
-              // and navigate to payment-success or payment-cancel screens
-            } finally {
-              await WebBrowser.coolDownAsync();
-            }
+            // For mobile, use in-app WebView for seamless checkout
+            setCheckoutUrl(response.checkout_url);
           }
         } else {
           throw new Error(response.message || 'Failed to create checkout session');
@@ -286,13 +358,96 @@ export default function EventRegisterScreen() {
 
   const getTotalPrice = () => {
     if (!event || event.is_free) return 0;
+    // Use price calculation if available (with discounts)
+    if (priceCalculation) {
+      return priceCalculation.total;
+    }
+    // Fallback to simple calculation
     const totalAttendees = (includePrimary ? 1 : 0) + numberOfGuests;
     return totalAttendees * event.price;
+  };
+
+  const getOriginalPrice = () => {
+    if (!event || event.is_free) return 0;
+    if (priceCalculation) {
+      return priceCalculation.original_total;
+    }
+    const totalAttendees = (includePrimary ? 1 : 0) + numberOfGuests;
+    return totalAttendees * event.price;
+  };
+
+  const getSavings = () => {
+    if (priceCalculation) {
+      return priceCalculation.savings;
+    }
+    return 0;
+  };
+
+  const getInstallmentAmount = () => {
+    if (!selectedInstallment || !event?.installment_config?.options) return 0;
+    const option = event.installment_config.options.find(
+      (opt) => opt.installments === selectedInstallment
+    );
+    if (!option) return 0;
+    // Calculate based on discounted total
+    const total = getTotalPrice();
+    return Math.ceil((total / selectedInstallment) * 100) / 100;
   };
 
   const getTotalAttendees = () => {
     return (includePrimary ? 1 : 0) + numberOfGuests;
   };
+
+  // Render Checkout WebView
+  if (checkoutUrl) {
+    return (
+      <View style={styles.webviewContainer}>
+        <View style={styles.webviewHeader}>
+          <TouchableOpacity
+            onPress={() => {
+              Alert.alert(
+                'Cancel Payment',
+                'Are you sure you want to cancel the payment?',
+                [
+                  { text: 'Continue Payment', style: 'cancel' },
+                  {
+                    text: 'Cancel',
+                    style: 'destructive',
+                    onPress: () => setCheckoutUrl(null),
+                  },
+                ]
+              );
+            }}
+            style={styles.webviewBackButton}
+          >
+            <Ionicons name="close" size={24} color={COLORS.black} />
+          </TouchableOpacity>
+          <Text style={styles.webviewTitle}>Complete Payment</Text>
+        </View>
+        <WebView
+          source={{ uri: checkoutUrl }}
+          style={styles.webview}
+          startInLoadingState
+          onNavigationStateChange={(navState) => {
+            // Check for success/cancel URLs from Stripe redirect
+            if (navState.url.includes('/payment-success') || navState.url.includes('/payments/success')) {
+              setCheckoutUrl(null);
+              router.replace('/payment-success');
+            } else if (navState.url.includes('/payment-cancel') || navState.url.includes('/payments/cancel')) {
+              setCheckoutUrl(null);
+              Alert.alert('Payment Cancelled', 'Your registration was not completed.');
+            }
+          }}
+          renderLoading={() => (
+            <View style={styles.webviewLoading}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+              <Text style={styles.webviewLoadingText}>Loading payment...</Text>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -586,6 +741,16 @@ export default function EventRegisterScreen() {
           </View>
         )}
 
+        {/* Discount Info Banner */}
+        {event.discount_enabled && event.discount_info && !event.is_free && (
+          <View style={styles.section}>
+            <View style={styles.discountBanner}>
+              <Ionicons name="pricetag" size={20} color={COLORS.success} />
+              <Text style={styles.discountBannerText}>{event.discount_info.description}</Text>
+            </View>
+          </View>
+        )}
+
         {/* Order Summary */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Order Summary</Text>
@@ -594,19 +759,65 @@ export default function EventRegisterScreen() {
               <Text style={styles.summaryLabel}>Attendees</Text>
               <Text style={styles.summaryValue}>{getTotalAttendees()}</Text>
             </View>
+
             {!event.is_free && (
               <>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Price per person</Text>
-                  <Text style={styles.summaryValue}>${event.price.toFixed(2)}</Text>
-                </View>
+                {/* Price Breakdown with Discounts */}
+                {priceCalculation && priceCalculation.breakdown.length > 0 ? (
+                  <>
+                    {priceCalculation.breakdown.map((item, index) => (
+                      <View key={index} style={styles.summaryRow}>
+                        <View style={styles.breakdownLabel}>
+                          <Text style={styles.summaryLabel}>{item.label}</Text>
+                          {item.discount_percent > 0 && (
+                            <Text style={styles.discountBadge}>-{item.discount_percent}%</Text>
+                          )}
+                        </View>
+                        <View style={styles.breakdownPrices}>
+                          {item.discount_percent > 0 && (
+                            <Text style={styles.originalPrice}>
+                              ${item.original_price.toFixed(2)}
+                            </Text>
+                          )}
+                          <Text style={styles.summaryValue}>${item.price.toFixed(2)}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </>
+                ) : (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Price per person</Text>
+                    <Text style={styles.summaryValue}>${event.price.toFixed(2)}</Text>
+                  </View>
+                )}
+
                 <View style={styles.divider} />
+
+                {/* Savings Display */}
+                {getSavings() > 0 && (
+                  <View style={styles.savingsRow}>
+                    <View style={styles.savingsLabel}>
+                      <Ionicons name="gift" size={16} color={COLORS.success} />
+                      <Text style={styles.savingsText}>You Save</Text>
+                    </View>
+                    <Text style={styles.savingsValue}>-${getSavings().toFixed(2)}</Text>
+                  </View>
+                )}
+
                 <View style={styles.summaryRow}>
                   <Text style={styles.totalLabel}>Total</Text>
-                  <Text style={styles.totalValue}>${getTotalPrice().toFixed(2)} NZD</Text>
+                  <View style={styles.totalPrices}>
+                    {getSavings() > 0 && (
+                      <Text style={styles.originalTotalPrice}>
+                        ${getOriginalPrice().toFixed(2)}
+                      </Text>
+                    )}
+                    <Text style={styles.totalValue}>${getTotalPrice().toFixed(2)} NZD</Text>
+                  </View>
                 </View>
               </>
             )}
+
             {event.is_free && (
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Total</Text>
@@ -622,6 +833,77 @@ export default function EventRegisterScreen() {
             </View>
           )}
         </View>
+
+        {/* Payment Options - Installments */}
+        {!event.is_free && event.installments_enabled && event.installment_config &&
+         getTotalPrice() >= (event.installment_config.min_amount || 0) && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Payment Options</Text>
+
+            {/* Full Payment Option */}
+            <TouchableOpacity
+              style={[styles.paymentOption, paymentMode === 'full' && styles.paymentOptionSelected]}
+              onPress={() => {
+                setPaymentMode('full');
+                setSelectedInstallment(null);
+              }}
+            >
+              <View style={[styles.radioButton, paymentMode === 'full' && styles.radioButtonSelected]}>
+                {paymentMode === 'full' && <View style={styles.radioButtonInner} />}
+              </View>
+              <View style={styles.paymentOptionInfo}>
+                <Text style={styles.paymentOptionTitle}>Pay in Full</Text>
+                <Text style={styles.paymentOptionDescription}>
+                  One-time payment of ${getTotalPrice().toFixed(2)}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Installment Options */}
+            <View style={styles.installmentHeader}>
+              <Ionicons name="calendar-outline" size={16} color={COLORS.primary} />
+              <Text style={styles.installmentHeaderText}>Or pay in installments</Text>
+            </View>
+
+            {event.installment_config.options.map((option) => {
+              const amountPerPayment = Math.ceil((getTotalPrice() / option.installments) * 100) / 100;
+              return (
+                <TouchableOpacity
+                  key={option.installments}
+                  style={[
+                    styles.paymentOption,
+                    paymentMode === 'installment' && selectedInstallment === option.installments && styles.paymentOptionSelected,
+                  ]}
+                  onPress={() => {
+                    setPaymentMode('installment');
+                    setSelectedInstallment(option.installments);
+                  }}
+                >
+                  <View style={[
+                    styles.radioButton,
+                    paymentMode === 'installment' && selectedInstallment === option.installments && styles.radioButtonSelected,
+                  ]}>
+                    {paymentMode === 'installment' && selectedInstallment === option.installments && (
+                      <View style={styles.radioButtonInner} />
+                    )}
+                  </View>
+                  <View style={styles.paymentOptionInfo}>
+                    <Text style={styles.paymentOptionTitle}>
+                      {option.installments} {option.frequency_label || 'Monthly'} Payments
+                    </Text>
+                    <Text style={styles.paymentOptionDescription}>
+                      ${amountPerPayment.toFixed(2)} per payment
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+
+            <Text style={styles.installmentNote}>
+              First payment will be processed today. Subsequent payments will be automatically charged.
+            </Text>
+          </View>
+        )}
 
         {/* Security Note for Paid Events */}
         {!event.is_free && (
@@ -1032,5 +1314,190 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: COLORS.white,
+  },
+
+  // Discount styles
+  discountBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#E8F5E9',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+  },
+  discountBannerText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#2E7D32',
+    fontWeight: '500',
+  },
+  breakdownLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  discountBadge: {
+    fontSize: 11,
+    color: COLORS.white,
+    backgroundColor: COLORS.success,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    fontWeight: '600',
+    overflow: 'hidden',
+  },
+  breakdownPrices: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  originalPrice: {
+    fontSize: 13,
+    color: COLORS.gray,
+    textDecorationLine: 'line-through',
+  },
+  savingsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    backgroundColor: '#E8F5E9',
+    padding: 10,
+    borderRadius: 6,
+  },
+  savingsLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  savingsText: {
+    fontSize: 14,
+    color: COLORS.success,
+    fontWeight: '600',
+  },
+  savingsValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.success,
+  },
+  totalPrices: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  originalTotalPrice: {
+    fontSize: 14,
+    color: COLORS.gray,
+    textDecorationLine: 'line-through',
+  },
+
+  // Payment options / Installment styles
+  paymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: COLORS.background,
+    borderRadius: 8,
+    marginBottom: 8,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  paymentOptionSelected: {
+    borderColor: COLORS.primary,
+    backgroundColor: `${COLORS.primary}10`,
+  },
+  radioButton: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: COLORS.gray,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  radioButtonSelected: {
+    borderColor: COLORS.primary,
+  },
+  radioButtonInner: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.primary,
+  },
+  paymentOptionInfo: {
+    flex: 1,
+  },
+  paymentOptionTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: COLORS.black,
+  },
+  paymentOptionDescription: {
+    fontSize: 13,
+    color: COLORS.gray,
+    marginTop: 2,
+  },
+  installmentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  installmentHeaderText: {
+    fontSize: 14,
+    color: COLORS.primary,
+    fontWeight: '500',
+  },
+  installmentNote: {
+    fontSize: 12,
+    color: COLORS.gray,
+    fontStyle: 'italic',
+    marginTop: 8,
+    lineHeight: 18,
+  },
+
+  // WebView styles for checkout
+  webviewContainer: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+  },
+  webviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.lightGray,
+    gap: 12,
+  },
+  webviewBackButton: {
+    padding: 4,
+  },
+  webviewTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: COLORS.black,
+  },
+  webview: {
+    flex: 1,
+  },
+  webviewLoading: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+  },
+  webviewLoadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: COLORS.gray,
   },
 });
