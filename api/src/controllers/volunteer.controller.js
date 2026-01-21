@@ -1,6 +1,6 @@
 /**
  * Volunteer Controller
- * Handles volunteer registration
+ * Handles volunteer registration and management
  */
 
 const { query, queryOne, insert } = require('../config/database');
@@ -19,6 +19,7 @@ async function registerVolunteer(req, res) {
     areas_of_interest,
     availability,
     skills,
+    experience,
     message,
   } = req.body;
 
@@ -45,21 +46,50 @@ async function registerVolunteer(req, res) {
 
   // Check if user already registered as volunteer
   const existingVolunteer = await queryOne(
-    `SELECT id FROM nsia_volunteer WHERE uid = ? OR email = ?`,
+    `SELECT id, status FROM volunteers WHERE user_id = ? OR email = ?`,
     [user.uid, email]
   );
 
   if (existingVolunteer) {
+    if (existingVolunteer.status === 'withdrawn') {
+      // Allow re-registration if previously withdrawn
+      await query(
+        `UPDATE volunteers
+         SET first_name = ?, last_name = ?, email = ?, phone = ?,
+             areas_of_interest = ?, availability = ?, skills = ?, experience = ?, message = ?,
+             status = 'pending', updated_at = NOW()
+         WHERE id = ?`,
+        [
+          first_name, last_name, email, phone,
+          JSON.stringify(areas_of_interest), JSON.stringify(availability),
+          skills || null, experience || null, message || null,
+          existingVolunteer.id,
+        ]
+      );
+
+      return res.json({
+        success: true,
+        message: 'Volunteer registration resubmitted successfully',
+        volunteer: {
+          id: existingVolunteer.id,
+          first_name,
+          last_name,
+          email,
+          areas_of_interest,
+          availability,
+          status: 'pending',
+        },
+      });
+    }
+
     throw ApiError.conflict('You are already registered as a volunteer');
   }
 
-  const timestamp = Math.floor(Date.now() / 1000);
-
   // Insert volunteer registration
   const volunteerId = await insert(
-    `INSERT INTO nsia_volunteer
-     (uid, first_name, last_name, email, phone, areas_of_interest, availability, skills, message, status, created, changed)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+    `INSERT INTO volunteers
+     (user_id, first_name, last_name, email, phone, areas_of_interest, availability, skills, experience, message, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW(), NOW())`,
     [
       user.uid,
       first_name,
@@ -68,10 +98,9 @@ async function registerVolunteer(req, res) {
       phone,
       JSON.stringify(areas_of_interest),
       JSON.stringify(availability),
-      skills || '',
-      message || '',
-      timestamp,
-      timestamp,
+      skills || null,
+      experience || null,
+      message || null,
     ]
   );
 
@@ -97,9 +126,10 @@ async function getVolunteerStatus(req, res) {
   const user = req.user;
 
   const volunteer = await queryOne(
-    `SELECT id, first_name, last_name, email, phone, areas_of_interest, availability, skills, status, created
-     FROM nsia_volunteer
-     WHERE uid = ?`,
+    `SELECT id, first_name, last_name, email, phone, areas_of_interest, availability,
+            skills, experience, message, status, approved_at, created_at
+     FROM volunteers
+     WHERE user_id = ?`,
     [user.uid]
   );
 
@@ -113,7 +143,7 @@ async function getVolunteerStatus(req, res) {
 
   res.json({
     success: true,
-    is_volunteer: true,
+    is_volunteer: volunteer.status === 'approved',
     volunteer: {
       id: volunteer.id,
       first_name: volunteer.first_name,
@@ -123,13 +153,133 @@ async function getVolunteerStatus(req, res) {
       areas_of_interest: JSON.parse(volunteer.areas_of_interest || '[]'),
       availability: JSON.parse(volunteer.availability || '[]'),
       skills: volunteer.skills,
+      experience: volunteer.experience,
+      message: volunteer.message,
       status: volunteer.status,
-      created: volunteer.created,
+      approved_at: volunteer.approved_at,
+      created_at: volunteer.created_at,
     },
+  });
+}
+
+/**
+ * Update volunteer profile
+ */
+async function updateVolunteer(req, res) {
+  const user = req.user;
+  const {
+    phone,
+    areas_of_interest,
+    availability,
+    skills,
+    experience,
+  } = req.body;
+
+  const volunteer = await queryOne(
+    `SELECT id, status FROM volunteers WHERE user_id = ?`,
+    [user.uid]
+  );
+
+  if (!volunteer) {
+    throw ApiError.notFound('Volunteer registration not found');
+  }
+
+  if (volunteer.status === 'withdrawn') {
+    throw ApiError.badRequest('Cannot update a withdrawn volunteer registration. Please register again.');
+  }
+
+  await query(
+    `UPDATE volunteers
+     SET phone = COALESCE(?, phone),
+         areas_of_interest = COALESCE(?, areas_of_interest),
+         availability = COALESCE(?, availability),
+         skills = COALESCE(?, skills),
+         experience = COALESCE(?, experience),
+         updated_at = NOW()
+     WHERE id = ?`,
+    [
+      phone || null,
+      areas_of_interest ? JSON.stringify(areas_of_interest) : null,
+      availability ? JSON.stringify(availability) : null,
+      skills || null,
+      experience || null,
+      volunteer.id,
+    ]
+  );
+
+  res.json({
+    success: true,
+    message: 'Volunteer profile updated successfully',
+  });
+}
+
+/**
+ * Withdraw volunteer registration
+ */
+async function withdrawVolunteer(req, res) {
+  const user = req.user;
+
+  const volunteer = await queryOne(
+    `SELECT id, status FROM volunteers WHERE user_id = ?`,
+    [user.uid]
+  );
+
+  if (!volunteer) {
+    throw ApiError.notFound('Volunteer registration not found');
+  }
+
+  if (volunteer.status === 'withdrawn') {
+    throw ApiError.badRequest('You have already withdrawn your volunteer registration');
+  }
+
+  await query(
+    `UPDATE volunteers SET status = 'withdrawn', updated_at = NOW() WHERE id = ?`,
+    [volunteer.id]
+  );
+
+  res.json({
+    success: true,
+    message: 'Volunteer registration withdrawn successfully',
+  });
+}
+
+/**
+ * Get volunteer form options (areas of interest, availability)
+ */
+async function getFormOptions(req, res) {
+  // Default options - can be customized per organization
+  const areasOfInterest = [
+    { id: 'events', label: 'Event Organization' },
+    { id: 'teaching', label: 'Teaching & Education' },
+    { id: 'youth', label: 'Youth Programs' },
+    { id: 'outreach', label: 'Community Outreach' },
+    { id: 'maintenance', label: 'Facility Maintenance' },
+    { id: 'media', label: 'Media & Communications' },
+    { id: 'fundraising', label: 'Fundraising' },
+    { id: 'administration', label: 'Administration' },
+  ];
+
+  const availabilityOptions = [
+    { id: 'weekday_morning', label: 'Weekday Mornings' },
+    { id: 'weekday_afternoon', label: 'Weekday Afternoons' },
+    { id: 'weekday_evening', label: 'Weekday Evenings' },
+    { id: 'weekend_morning', label: 'Weekend Mornings' },
+    { id: 'weekend_afternoon', label: 'Weekend Afternoons' },
+    { id: 'weekend_evening', label: 'Weekend Evenings' },
+    { id: 'flexible', label: 'Flexible' },
+  ];
+
+  res.json({
+    success: true,
+    areas_of_interest: areasOfInterest,
+    availability_options: availabilityOptions,
   });
 }
 
 module.exports = {
   registerVolunteer,
   getVolunteerStatus,
+  updateVolunteer,
+  withdrawVolunteer,
+  getFormOptions,
 };

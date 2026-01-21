@@ -17,7 +17,7 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/services/api';
-import { COLORS } from '../src/constants/config';
+import { COLORS, ORG_NAME } from '../src/constants/config';
 
 interface BankOption {
   [key: string]: string;
@@ -135,7 +135,7 @@ export default function DonatePage() {
         <Ionicons name="heart" size={48} color={COLORS.primary} />
         <Text style={styles.title}>Register Donation Pledge</Text>
         <Text style={styles.subtitle}>
-          Support NSIA with a recurring bank transfer
+          Support {ORG_NAME} with a recurring bank transfer
         </Text>
       </View>
 
@@ -151,7 +151,7 @@ export default function DonatePage() {
       {/* NSIA Bank Details */}
       {nsiaBankDetails && (
         <View style={styles.bankDetailsCard}>
-          <Text style={styles.bankDetailsTitle}>NSIA Bank Details</Text>
+          <Text style={styles.bankDetailsTitle}>{ORG_NAME} Bank Details</Text>
           <View style={styles.bankDetailRow}>
             <Text style={styles.bankDetailLabel}>Bank:</Text>
             <Text style={styles.bankDetailValue}>{nsiaBankDetails.bank}</Text>

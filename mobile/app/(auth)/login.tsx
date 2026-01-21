@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, ORG_NAME, ORG_TAGLINE } from '../../src/constants/config';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -72,8 +72,8 @@ export default function LoginScreen() {
     >
       <View style={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.title}>NSIA</Text>
-          <Text style={styles.subtitle}>North Shore Islamic Association</Text>
+          <Text style={styles.title}>{ORG_NAME}</Text>
+          {ORG_TAGLINE ? <Text style={styles.subtitle}>{ORG_TAGLINE}</Text> : null}
         </View>
 
         <View style={styles.form}>

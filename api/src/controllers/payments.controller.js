@@ -54,7 +54,8 @@ async function verifyPayment(req, res) {
 
     if (existingRegistration) {
       // Registration already completed - return success with existing data
-      const ticketNumber = `NSIA-${new Date().getFullYear()}-${registrationData.event_id}-${existingRegistration.sid}`;
+      const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
+      const ticketNumber = `${ticketPrefix}-${new Date().getFullYear()}-${registrationData.event_id}-${existingRegistration.sid}`;
 
       return res.json({
         success: true,
@@ -123,7 +124,8 @@ async function verifyPayment(req, res) {
 
     // Generate ticket number
     const year = new Date().getFullYear();
-    const ticketNumber = `NSIA-${year}-${registrationData.event_id}-${submissionId}`;
+    const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
+    const ticketNumber = `${ticketPrefix}-${year}-${registrationData.event_id}-${submissionId}`;
 
     // Send push notification for payment confirmation
     try {

@@ -8,6 +8,7 @@ const { ApiError } = require('../middleware/errorHandler');
 const { format, isAfter, parseISO } = require('date-fns');
 const { notifyNewEvent } = require('../services/notification.service');
 const { sendNewEventEmail } = require('../services/email.service');
+const { calculateEventPrice, getDiscountInfo } = require('../services/discount.service');
 
 const DRUPAL_BASE_URL = process.env.DRUPAL_BASE_URL || 'http://localhost:8080';
 
@@ -125,7 +126,15 @@ async function getEvent(req, res) {
       fs.field_event_summary_value as summary,
       fp.field_event_price_number as price,
       fed.field_event_details_value as details,
-      fdc.field_event_disclaimer_value as disclaimer
+      fdc.field_event_disclaimer_value as disclaimer,
+      fde.field_discount_enabled_value as discount_enabled,
+      fdm.field_discount_mode_value as discount_mode,
+      ftd.field_tiered_discounts_value as tiered_discounts,
+      fbt.field_bulk_threshold_value as bulk_discount_threshold,
+      fbp.field_bulk_percent_value as bulk_discount_percent,
+      fie.field_installments_enabled_value as installments_enabled,
+      fio.field_installment_options_value as installment_options,
+      fim.field_installment_min_amount_value as installment_min_amount
     FROM node_field_data n
     LEFT JOIN node__body nb ON n.nid = nb.entity_id
     LEFT JOIN node__field_event_date fd ON n.nid = fd.entity_id
@@ -136,6 +145,14 @@ async function getEvent(req, res) {
     LEFT JOIN node__field_event_price fp ON n.nid = fp.entity_id
     LEFT JOIN node__field_event_details fed ON n.nid = fed.entity_id
     LEFT JOIN node__field_event_disclaimer fdc ON n.nid = fdc.entity_id
+    LEFT JOIN node__field_discount_enabled fde ON n.nid = fde.entity_id
+    LEFT JOIN node__field_discount_mode fdm ON n.nid = fdm.entity_id
+    LEFT JOIN node__field_tiered_discounts ftd ON n.nid = ftd.entity_id
+    LEFT JOIN node__field_bulk_threshold fbt ON n.nid = fbt.entity_id
+    LEFT JOIN node__field_bulk_percent fbp ON n.nid = fbp.entity_id
+    LEFT JOIN node__field_installments_enabled fie ON n.nid = fie.entity_id
+    LEFT JOIN node__field_installment_options fio ON n.nid = fio.entity_id
+    LEFT JOIN node__field_installment_min_amount fim ON n.nid = fim.entity_id
     WHERE n.nid = ?
       AND n.type = 'event'
       AND n.status = 1
@@ -170,6 +187,41 @@ async function getEvent(req, res) {
     disclaimer = event.disclaimer.replace(/<[^>]*>/g, '').trim();
   }
 
+  // Get discount info
+  const discountInfo = getDiscountInfo({
+    discount_enabled: event.discount_enabled,
+    discount_mode: event.discount_mode,
+    tiered_discounts: event.tiered_discounts,
+    bulk_discount_threshold: event.bulk_discount_threshold,
+    bulk_discount_percent: event.bulk_discount_percent,
+  });
+
+  // Get installment info
+  let installmentInfo = null;
+  if (event.installments_enabled && price > 0) {
+    const minAmount = parseFloat(event.installment_min_amount) || 50;
+    let options = [];
+    try {
+      options = JSON.parse(event.installment_options || '[]');
+    } catch (e) {
+      options = [
+        { months: 2, label: '2 Monthly Payments' },
+        { months: 3, label: '3 Monthly Payments' },
+      ];
+    }
+
+    installmentInfo = {
+      enabled: true,
+      min_amount: minAmount,
+      eligible: price >= minAmount,
+      options: options.map(opt => ({
+        months: opt.months,
+        label: opt.label,
+        amount_per_payment: Math.ceil((price / opt.months) * 100) / 100,
+      })),
+    };
+  }
+
   res.json({
     success: true,
     event: {
@@ -188,6 +240,8 @@ async function getEvent(req, res) {
       price: price,
       registration_open: !isSoldOut,
       disclaimer: disclaimer,
+      discount: discountInfo,
+      installments: installmentInfo,
     },
   });
 }
@@ -339,7 +393,8 @@ async function registerForEvent(req, res) {
 
   // Generate ticket number
   const year = new Date().getFullYear();
-  const ticketNumber = `NSIA-${year}-${id}-${submissionId}`;
+  const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
+  const ticketNumber = `${ticketPrefix}-${year}-${id}-${submissionId}`;
 
   res.status(201).json({
     success: true,
@@ -618,6 +673,68 @@ async function notifyEventActivated(req, res) {
   });
 }
 
+/**
+ * Calculate event price with discounts
+ */
+async function calculatePrice(req, res) {
+  const { id } = req.params;
+  const { attendee_count = 1 } = req.query;
+
+  const event = await queryOne(`
+    SELECT
+      n.nid as id,
+      n.title,
+      fp.field_event_price_number as price,
+      fde.field_discount_enabled_value as discount_enabled,
+      fdm.field_discount_mode_value as discount_mode,
+      ftd.field_tiered_discounts_value as tiered_discounts,
+      fbt.field_bulk_threshold_value as bulk_discount_threshold,
+      fbp.field_bulk_percent_value as bulk_discount_percent
+    FROM node_field_data n
+    LEFT JOIN node__field_event_price fp ON n.nid = fp.entity_id
+    LEFT JOIN node__field_discount_enabled fde ON n.nid = fde.entity_id
+    LEFT JOIN node__field_discount_mode fdm ON n.nid = fdm.entity_id
+    LEFT JOIN node__field_tiered_discounts ftd ON n.nid = ftd.entity_id
+    LEFT JOIN node__field_bulk_threshold fbt ON n.nid = fbt.entity_id
+    LEFT JOIN node__field_bulk_percent fbp ON n.nid = fbp.entity_id
+    WHERE n.nid = ? AND n.type = 'event' AND n.status = 1
+  `, [id]);
+
+  if (!event) {
+    throw ApiError.notFound('Event not found');
+  }
+
+  const price = event.price ? parseFloat(event.price) : 0;
+
+  // Parse tiered discounts
+  let tieredDiscounts = {};
+  try {
+    tieredDiscounts = event.tiered_discounts ? JSON.parse(event.tiered_discounts) : {};
+  } catch (e) {
+    tieredDiscounts = {};
+  }
+
+  const priceBreakdown = calculateEventPrice({
+    basePrice: price,
+    attendeeCount: parseInt(attendee_count),
+    discountEnabled: !!event.discount_enabled,
+    discountMode: event.discount_mode || 'tiered',
+    tieredDiscounts,
+    bulkThreshold: parseInt(event.bulk_discount_threshold) || 0,
+    bulkPercent: parseFloat(event.bulk_discount_percent) || 0,
+    currency: process.env.CURRENCY || 'NZD',
+  });
+
+  res.json({
+    success: true,
+    event_id: event.id,
+    event_title: event.title,
+    base_price: price,
+    attendee_count: parseInt(attendee_count),
+    ...priceBreakdown,
+  });
+}
+
 module.exports = {
   listEvents,
   getEvent,
@@ -625,4 +742,5 @@ module.exports = {
   registerForEvent,
   createCheckout,
   notifyEventActivated,
+  calculatePrice,
 };

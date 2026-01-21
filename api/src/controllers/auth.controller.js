@@ -21,6 +21,36 @@ const {
 } = require('../services/email.service');
 
 /**
+ * Get JWT secret - fails if not configured
+ */
+function getJWTSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET environment variable must be configured with at least 32 characters');
+  }
+  return secret;
+}
+
+/**
+ * Validate password strength
+ */
+function validatePasswordStrength(password) {
+  if (!password || password.length < 12) {
+    return { valid: false, message: 'Password must be at least 12 characters long' };
+  }
+  if (!/[A-Z]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one uppercase letter' };
+  }
+  if (!/[a-z]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one lowercase letter' };
+  }
+  if (!/[0-9]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one number' };
+  }
+  return { valid: true };
+}
+
+/**
  * Generate a secure random token
  */
 function generateToken() {
@@ -81,14 +111,15 @@ async function login(req, res) {
   }
 
   // Generate JWT token for bcrypt-verified users
+  const jwtSecret = getJWTSecret();
   const accessToken = jwt.sign(
     { uid: user.uid, username: user.name, email: user.mail },
-    process.env.JWT_SECRET || 'nsia_jwt_secret_key_2024',
+    jwtSecret,
     { expiresIn: '24h' }
   );
   const refreshToken = jwt.sign(
     { uid: user.uid, type: 'refresh' },
-    process.env.JWT_SECRET || 'nsia_jwt_secret_key_2024',
+    jwtSecret,
     { expiresIn: '7d' }
   );
 
@@ -239,7 +270,8 @@ async function activateAccount(req, res) {
   }
 
   // Return HTML page for web or redirect for mobile
-  const mobileScheme = process.env.MOBILE_SCHEME || 'nsia';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
   const redirectUrl = `${mobileScheme}://activation-success`;
 
   res.send(`
@@ -248,7 +280,7 @@ async function activateAccount(req, res) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Account Activated - NSIA</title>
+  <title>Account Activated - ${orgName}</title>
   <meta http-equiv="refresh" content="3;url=${redirectUrl}">
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f5f5f5; }
@@ -263,9 +295,9 @@ async function activateAccount(req, res) {
   <div class="container">
     <div class="success-icon">&#10003;</div>
     <h1>Account Activated!</h1>
-    <p>Your NSIA account has been successfully activated.</p>
+    <p>Your ${orgName} account has been successfully activated.</p>
     <p>Redirecting to the app...</p>
-    <a href="${redirectUrl}" class="btn">Open NSIA App</a>
+    <a href="${redirectUrl}" class="btn">Open App</a>
   </div>
 </body>
 </html>
@@ -431,8 +463,9 @@ async function resetPassword(req, res) {
     throw ApiError.badRequest('Token and new password are required');
   }
 
-  if (password.length < 8) {
-    throw ApiError.badRequest('Password must be at least 8 characters long');
+  const passwordValidation = validatePasswordStrength(password);
+  if (!passwordValidation.valid) {
+    throw ApiError.badRequest(passwordValidation.message);
   }
 
   // Find valid token
@@ -478,7 +511,8 @@ async function initiateGoogleOAuth(req, res) {
   const { redirect_uri } = req.body;
   const state = crypto.randomBytes(32).toString('hex');
 
-  const authorizeUrl = getAuthorizeUrl(state, redirect_uri || 'nsia://oauth-callback');
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const authorizeUrl = getAuthorizeUrl(state, redirect_uri || `${mobileScheme}://oauth-callback`);
 
   res.json({
     success: true,
@@ -497,8 +531,9 @@ async function handleOAuthCallback(req, res) {
     throw ApiError.badRequest('Authorization code is required');
   }
 
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
   try {
-    const tokens = await exchangeCodeForTokens(code, 'nsia://oauth-callback');
+    const tokens = await exchangeCodeForTokens(code, `${mobileScheme}://oauth-callback`);
 
     res.json({
       success: true,

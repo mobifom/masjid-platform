@@ -21,7 +21,7 @@ import { useLocalSearchParams, Stack, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/services/api';
 import { useAuthStore } from '../../src/store/authStore';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, MOBILE_SCHEME } from '../../src/constants/config';
 
 interface EventDetails {
   id: number;
@@ -245,7 +245,7 @@ export default function EventRegisterScreen() {
             try {
               const result = await WebBrowser.openAuthSessionAsync(
                 response.checkout_url,
-                'nsia://'
+                `${MOBILE_SCHEME}://`
               );
 
               // Handle the result when browser is closed

@@ -146,6 +146,16 @@ class ApiService {
     return response.data;
   }
 
+  async calculateEventPrice(eventId: number, attendeeCount: number) {
+    const response = await this.client.get(`/events/${eventId}/calculate-price?attendee_count=${attendeeCount}`);
+    return response.data;
+  }
+
+  async checkEventAvailability(eventId: number, tickets: number = 1) {
+    const response = await this.client.get(`/events/${eventId}/availability?tickets=${tickets}`);
+    return response.data;
+  }
+
   async verifyPayment(sessionId: string) {
     const response = await this.client.get(`/payments/verify?session_id=${sessionId}`);
     return response.data;
@@ -170,6 +180,37 @@ class ApiService {
   // Tickets
   async getTicket(id: number) {
     const response = await this.client.get(`/tickets/${id}`);
+    return response.data;
+  }
+
+  // Installments
+  async getMyInstallments() {
+    const response = await this.client.get('/installments/my');
+    return response.data;
+  }
+
+  async getInstallmentPlan(id: number) {
+    const response = await this.client.get(`/installments/${id}`);
+    return response.data;
+  }
+
+  async getEventInstallmentOptions(eventId: number) {
+    const response = await this.client.get(`/installments/event/${eventId}/options`);
+    return response.data;
+  }
+
+  async createInstallmentPlan(data: {
+    registration_id: number;
+    event_id: number;
+    total_amount: number;
+    installment_count: number;
+  }) {
+    const response = await this.client.post('/installments', data);
+    return response.data;
+  }
+
+  async cancelInstallmentPlan(id: number, reason?: string) {
+    const response = await this.client.post(`/installments/${id}/cancel`, { reason });
     return response.data;
   }
 
@@ -199,30 +240,55 @@ class ApiService {
     return response.data;
   }
 
-  // Donations
+  // Donations (Enhanced)
   async getDonationOptions() {
     const response = await this.client.get('/donations/options');
     return response.data;
   }
 
-  async getDonations() {
-    const response = await this.client.get('/donations/my-pledges');
-    return response.data;
-  }
-
   async getMyDonations() {
-    const response = await this.client.get('/donations/my-pledges');
+    const response = await this.client.get('/donations/my');
     return response.data;
   }
 
-  async registerDonationPledge(data: { bank: string; account_number: string; amount: number; period: string }) {
-    const response = await this.client.post('/donations/register', data);
+  async registerDonationPledge(data: {
+    amount: number;
+    type?: 'one-time' | 'recurring';
+    frequency?: string;
+    purpose?: string;
+    message?: string;
+    is_anonymous?: boolean;
+    donor_bank?: string;
+    donor_account_number?: string;
+  }) {
+    const response = await this.client.post('/donations/pledge', data);
     return response.data;
+  }
+
+  async createDonationCheckout(data: {
+    amount: number;
+    type?: 'one-time' | 'recurring';
+    frequency?: string;
+    purpose?: string;
+    message?: string;
+    is_anonymous?: boolean;
+  }) {
+    const response = await this.client.post('/donations/checkout', data);
+    return response.data;
+  }
+
+  async cancelDonation(id: number) {
+    const response = await this.client.post(`/donations/${id}/cancel`);
+    return response.data;
+  }
+
+  // Legacy support for old donation endpoints
+  async getDonations() {
+    return this.getMyDonations();
   }
 
   async cancelDonationPledge(id: number) {
-    const response = await this.client.post(`/donations/${id}/cancel`);
-    return response.data;
+    return this.cancelDonation(id);
   }
 
   // Notifications
@@ -281,7 +347,12 @@ class ApiService {
     return response.data;
   }
 
-  // Volunteer
+  // Volunteer (Enhanced)
+  async getVolunteerOptions() {
+    const response = await this.client.get('/volunteer/options');
+    return response.data;
+  }
+
   async registerVolunteer(data: {
     first_name: string;
     last_name: string;
@@ -290,6 +361,7 @@ class ApiService {
     areas_of_interest: string[];
     availability: string[];
     skills?: string;
+    experience?: string;
     message?: string;
   }) {
     const response = await this.client.post('/volunteer/register', data);
@@ -298,6 +370,22 @@ class ApiService {
 
   async getVolunteerStatus() {
     const response = await this.client.get('/volunteer/status');
+    return response.data;
+  }
+
+  async updateVolunteer(data: {
+    phone?: string;
+    areas_of_interest?: string[];
+    availability?: string[];
+    skills?: string;
+    experience?: string;
+  }) {
+    const response = await this.client.put('/volunteer/update', data);
+    return response.data;
+  }
+
+  async withdrawVolunteer() {
+    const response = await this.client.post('/volunteer/withdraw');
     return response.data;
   }
 }

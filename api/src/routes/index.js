@@ -17,6 +17,7 @@ const userRoutes = require('./user.routes');
 const ticketsRoutes = require('./tickets.routes');
 const paymentsRoutes = require('./payments.routes');
 const volunteerRoutes = require('./volunteer.routes');
+const installmentsRoutes = require('./installments.routes');
 
 // Mount routes
 router.use('/auth', authRoutes);
@@ -29,11 +30,12 @@ router.use('/user', userRoutes);
 router.use('/tickets', ticketsRoutes);
 router.use('/payments', paymentsRoutes);
 router.use('/volunteer', volunteerRoutes);
+router.use('/installments', installmentsRoutes);
 
 // API info endpoint
 router.get('/', (req, res) => {
   res.json({
-    name: 'NSIA Mobile API',
+    name: 'Masjid Platform API',
     version: '1.0.0',
     endpoints: {
       auth: '/api/auth',
@@ -45,6 +47,8 @@ router.get('/', (req, res) => {
       user: '/api/user',
       tickets: '/api/tickets',
       payments: '/api/payments',
+      installments: '/api/installments',
+      volunteer: '/api/volunteer',
     },
   });
 });

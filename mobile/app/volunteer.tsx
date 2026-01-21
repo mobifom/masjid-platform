@@ -19,7 +19,7 @@ import { Stack, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../src/store/authStore';
 import { api } from '../src/services/api';
-import { COLORS } from '../src/constants/config';
+import { COLORS, ORG_NAME } from '../src/constants/config';
 
 const VOLUNTEER_AREAS = [
   { id: 'events', label: 'Event Support', icon: 'calendar-outline' },
@@ -234,7 +234,7 @@ export default function VolunteerScreen() {
           <Ionicons name="hand-left" size={48} color={COLORS.primary} />
           <Text style={styles.headerTitle}>Join Our Volunteer Team</Text>
           <Text style={styles.headerSubtitle}>
-            Make a difference in your community by volunteering at NSIA
+            Make a difference in your community by volunteering at {ORG_NAME}
           </Text>
         </View>
 

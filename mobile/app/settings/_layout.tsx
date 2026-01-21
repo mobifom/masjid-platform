@@ -5,7 +5,7 @@
 import { Stack, router } from 'expo-router';
 import { TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, ORG_NAME } from '../../src/constants/config';
 
 export default function SettingsLayout() {
   return (
@@ -66,7 +66,7 @@ export default function SettingsLayout() {
       <Stack.Screen
         name="about"
         options={{
-          title: 'About NSIA',
+          title: `About ${ORG_NAME}`,
         }}
       />
     </Stack>

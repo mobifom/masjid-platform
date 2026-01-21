@@ -5,7 +5,7 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../src/constants/config';
+import { COLORS, ORG_NAME } from '../src/constants/config';
 
 export default function DonateSuccessPage() {
   const params = useLocalSearchParams<{
@@ -34,7 +34,7 @@ export default function DonateSuccessPage() {
       {/* Success Message */}
       <Text style={styles.title}>Pledge Registered!</Text>
       <Text style={styles.subtitle}>
-        Thank you for your commitment to support NSIA
+        Thank you for your commitment to support {ORG_NAME}
       </Text>
 
       {/* Pledge Summary */}
@@ -89,7 +89,7 @@ export default function DonateSuccessPage() {
       <View style={styles.bankCard}>
         <View style={styles.bankHeader}>
           <Ionicons name="business" size={24} color={COLORS.primary} />
-          <Text style={styles.bankTitle}>NSIA Bank Details</Text>
+          <Text style={styles.bankTitle}>{ORG_NAME} Bank Details</Text>
         </View>
 
         <View style={styles.bankDetail}>

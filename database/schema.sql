@@ -163,6 +163,19 @@ CREATE TABLE IF NOT EXISTS events (
     status ENUM('draft', 'published', 'cancelled', 'completed') DEFAULT 'draft',
     featured TINYINT(1) DEFAULT 0,
     category VARCHAR(100),
+
+    -- Discount Settings
+    discount_enabled TINYINT(1) DEFAULT 0,
+    discount_mode ENUM('tiered', 'bulk') DEFAULT 'tiered',
+    tiered_discounts JSON COMMENT 'e.g., {"2": 10, "3": 15, "4+": 20}',
+    bulk_discount_threshold INT DEFAULT 0,
+    bulk_discount_percent DECIMAL(5, 2) DEFAULT 0.00,
+
+    -- Installment Settings
+    installments_enabled TINYINT(1) DEFAULT 0,
+    installment_options JSON COMMENT 'e.g., [{"months": 2, "label": "2 Payments"}, {"months": 3, "label": "3 Payments"}]',
+    installment_min_amount DECIMAL(10, 2) DEFAULT 50.00,
+
     created_by INT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -188,6 +201,16 @@ CREATE TABLE IF NOT EXISTS event_registrations (
     payment_status ENUM('pending', 'paid', 'refunded', 'waived') DEFAULT 'pending',
     payment_amount DECIMAL(10, 2) DEFAULT 0.00,
     payment_id VARCHAR(255),
+
+    -- Discount fields
+    original_amount DECIMAL(10, 2) DEFAULT 0.00,
+    discount_amount DECIMAL(10, 2) DEFAULT 0.00,
+    discount_applied TINYINT(1) DEFAULT 0,
+    discount_breakdown JSON,
+
+    -- Installment fields
+    installment_plan_id INT NULL,
+
     checked_in TINYINT(1) DEFAULT 0,
     checked_in_at TIMESTAMP NULL,
     status ENUM('confirmed', 'cancelled', 'waitlisted', 'no_show') DEFAULT 'confirmed',
@@ -204,20 +227,92 @@ CREATE TABLE IF NOT EXISTS event_registrations (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================
--- DONATIONS TABLE
+-- INSTALLMENT PLANS TABLE
+-- =====================================================
+CREATE TABLE IF NOT EXISTS installment_plans (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    organization_id INT NOT NULL,
+    user_id INT NOT NULL,
+    event_id INT NOT NULL,
+    registration_id INT NOT NULL,
+
+    total_amount DECIMAL(10, 2) NOT NULL,
+    installment_count INT NOT NULL,
+    amount_per_installment DECIMAL(10, 2) NOT NULL,
+    currency VARCHAR(3) DEFAULT 'USD',
+
+    paid_count INT DEFAULT 0,
+    paid_amount DECIMAL(10, 2) DEFAULT 0.00,
+    remaining_amount DECIMAL(10, 2) NOT NULL,
+
+    stripe_subscription_id VARCHAR(255),
+    stripe_customer_id VARCHAR(255),
+
+    status ENUM('active', 'completed', 'cancelled', 'defaulted') DEFAULT 'active',
+    next_payment_date DATE,
+    last_payment_date DATE,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    INDEX idx_organization (organization_id),
+    INDEX idx_user (user_id),
+    INDEX idx_event (event_id),
+    INDEX idx_registration (registration_id),
+    INDEX idx_status (status),
+    FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(uid) ON DELETE CASCADE,
+    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =====================================================
+-- INSTALLMENT PAYMENTS TABLE
+-- =====================================================
+CREATE TABLE IF NOT EXISTS installment_payments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    organization_id INT NOT NULL,
+    installment_plan_id INT NOT NULL,
+    payment_number INT NOT NULL,
+    amount DECIMAL(10, 2) NOT NULL,
+    currency VARCHAR(3) DEFAULT 'USD',
+    due_date DATE NOT NULL,
+    paid_date DATE,
+    stripe_payment_intent_id VARCHAR(255),
+    stripe_invoice_id VARCHAR(255),
+    status ENUM('pending', 'paid', 'failed', 'overdue') DEFAULT 'pending',
+    failure_reason TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    INDEX idx_organization (organization_id),
+    INDEX idx_plan (installment_plan_id),
+    INDEX idx_status (status),
+    INDEX idx_due_date (due_date),
+    FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+    FOREIGN KEY (installment_plan_id) REFERENCES installment_plans(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =====================================================
+-- DONATIONS TABLE (Enhanced with multiple payment methods)
 -- =====================================================
 CREATE TABLE IF NOT EXISTS donations (
     id INT AUTO_INCREMENT PRIMARY KEY,
     organization_id INT NOT NULL,
     user_id INT,
-    type ENUM('one-time', 'recurring') DEFAULT 'one-time',
+    type ENUM('one-time', 'recurring', 'pledge') DEFAULT 'one-time',
     amount DECIMAL(10, 2) NOT NULL,
     currency VARCHAR(3) DEFAULT 'USD',
     frequency ENUM('daily', 'weekly', 'bi-weekly', 'monthly', 'yearly') NULL,
     donor_bank VARCHAR(100),
-    payment_method ENUM('bank_transfer', 'stripe', 'cash') DEFAULT 'bank_transfer',
+    donor_account_number VARCHAR(50),
+    payment_method ENUM('bank_transfer', 'stripe', 'cash', 'pledge') DEFAULT 'bank_transfer',
     payment_id VARCHAR(255),
-    status ENUM('pledged', 'pending', 'completed', 'cancelled') DEFAULT 'pledged',
+    stripe_session_id VARCHAR(255),
+    stripe_subscription_id VARCHAR(255),
+    reference_code VARCHAR(50) COMMENT 'For bank transfer identification',
+    purpose VARCHAR(100) COMMENT 'general, zakat, sadaqah, masjid, education, etc.',
+    message TEXT,
+    status ENUM('pledged', 'pending', 'paid', 'completed', 'cancelled', 'failed') DEFAULT 'pledged',
     donor_name VARCHAR(255),
     donor_email VARCHAR(255),
     is_anonymous TINYINT(1) DEFAULT 0,
@@ -227,6 +322,24 @@ CREATE TABLE IF NOT EXISTS donations (
     INDEX idx_organization (organization_id),
     INDEX idx_user (user_id),
     INDEX idx_status (status),
+    INDEX idx_reference (reference_code),
+    FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =====================================================
+-- ORGANIZATION DONATION SETTINGS
+-- =====================================================
+CREATE TABLE IF NOT EXISTS organization_donation_settings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    organization_id INT NOT NULL UNIQUE,
+    stripe_enabled TINYINT(1) DEFAULT 1,
+    bank_transfer_enabled TINYINT(1) DEFAULT 1,
+    pledge_enabled TINYINT(1) DEFAULT 1,
+    purposes JSON COMMENT 'Available donation purposes',
+    suggested_amounts JSON COMMENT 'Suggested donation amounts',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
     FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -237,10 +350,16 @@ CREATE TABLE IF NOT EXISTS volunteers (
     id INT AUTO_INCREMENT PRIMARY KEY,
     organization_id INT NOT NULL,
     user_id INT NOT NULL,
+    first_name VARCHAR(100),
+    last_name VARCHAR(100),
+    email VARCHAR(255),
+    phone VARCHAR(50),
     areas_of_interest JSON,
     availability JSON,
+    skills TEXT,
     experience TEXT,
-    status ENUM('pending', 'approved', 'rejected', 'inactive') DEFAULT 'pending',
+    message TEXT,
+    status ENUM('pending', 'approved', 'rejected', 'inactive', 'withdrawn') DEFAULT 'pending',
     approved_by INT,
     approved_at TIMESTAMP NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -248,6 +367,7 @@ CREATE TABLE IF NOT EXISTS volunteers (
 
     UNIQUE KEY unique_user_org (organization_id, user_id),
     INDEX idx_organization (organization_id),
+    INDEX idx_status (status),
     FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

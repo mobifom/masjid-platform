@@ -8,7 +8,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { api } from './api';
-import { STORAGE_KEYS } from '../constants/config';
+import { STORAGE_KEYS, ORG_NAME } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Check if we're on a native platform (not web)
@@ -115,7 +115,7 @@ async function setupAndroidChannels() {
 
   await Notifications.setNotificationChannelAsync('announcements', {
     name: 'Announcements',
-    description: 'Important announcements from NSIA',
+    description: `Important announcements from ${ORG_NAME}`,
     importance: Notifications.AndroidImportance.HIGH,
     sound: 'default',
   });

@@ -24,8 +24,10 @@ const createTransporter = () => {
 async function sendEmail({ to, subject, html, text }) {
   const transporter = createTransporter();
 
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const emailFrom = process.env.EMAIL_FROM || `${orgName} <noreply@example.com>`;
   const mailOptions = {
-    from: process.env.EMAIL_FROM || 'NSIA <noreply@nsia.org.nz>',
+    from: emailFrom,
     to,
     subject,
     html,
@@ -56,7 +58,10 @@ async function sendEmail({ to, subject, html, text }) {
  */
 async function sendPasswordResetEmail({ email, username, token }) {
   const appUrl = process.env.APP_URL || 'http://localhost:3001';
-  const mobileScheme = process.env.MOBILE_SCHEME || 'nsia';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
 
   // Web reset link (for API verification)
   const webResetLink = `${appUrl}/api/auth/reset-password?token=${token}`;
@@ -73,8 +78,8 @@ async function sendPasswordResetEmail({ email, username, token }) {
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #0073e6; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #0073e6; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #f8f9fa; border-radius: 12px; padding: 30px; margin-bottom: 20px;">
@@ -96,8 +101,8 @@ async function sendPasswordResetEmail({ email, username, token }) {
   </div>
 
   <div style="text-align: center; font-size: 12px; color: #888;">
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>
@@ -105,7 +110,7 @@ async function sendPasswordResetEmail({ email, username, token }) {
 
   return sendEmail({
     to: email,
-    subject: 'Reset Your NSIA Password',
+    subject: `Reset Your ${orgName} Password`,
     html,
   });
 }
@@ -115,7 +120,10 @@ async function sendPasswordResetEmail({ email, username, token }) {
  */
 async function sendActivationEmail({ email, username, token }) {
   const appUrl = process.env.APP_URL || 'http://localhost:3001';
-  const mobileScheme = process.env.MOBILE_SCHEME || 'nsia';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
 
   // Web activation link
   const webActivationLink = `${appUrl}/api/auth/activate?token=${token}`;
@@ -132,14 +140,14 @@ async function sendActivationEmail({ email, username, token }) {
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #0073e6; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #0073e6; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #f8f9fa; border-radius: 12px; padding: 30px; margin-bottom: 20px;">
-    <h2 style="margin-top: 0; color: #1a1a1a;">Welcome to NSIA!</h2>
+    <h2 style="margin-top: 0; color: #1a1a1a;">Welcome to ${orgName}!</h2>
     <p>Assalamu Alaikum ${username || 'there'},</p>
-    <p>Thank you for registering with the North Shore Islamic Association. Please click the button below to activate your account:</p>
+    <p>Thank you for registering with ${orgName}. Please click the button below to activate your account:</p>
 
     <div style="text-align: center; margin: 30px 0;">
       <a href="${mobileActivationLink}" style="display: inline-block; background: #4caf50; color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600;">Activate Account</a>
@@ -155,8 +163,8 @@ async function sendActivationEmail({ email, username, token }) {
   </div>
 
   <div style="text-align: center; font-size: 12px; color: #888;">
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>
@@ -164,7 +172,7 @@ async function sendActivationEmail({ email, username, token }) {
 
   return sendEmail({
     to: email,
-    subject: 'Activate Your NSIA Account',
+    subject: `Activate Your ${orgName} Account`,
     html,
   });
 }
@@ -173,24 +181,28 @@ async function sendActivationEmail({ email, username, token }) {
  * Send welcome email after activation
  */
 async function sendWelcomeEmail({ email, username }) {
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
+
   const html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to NSIA</title>
+  <title>Welcome to ${orgName}</title>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #0073e6; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #0073e6; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #e8f5e9; border-radius: 12px; padding: 30px; margin-bottom: 20px;">
     <h2 style="margin-top: 0; color: #2e7d32;">Account Activated!</h2>
     <p>Assalamu Alaikum ${username || 'there'},</p>
-    <p>Your NSIA account has been successfully activated. You can now:</p>
+    <p>Your ${orgName} account has been successfully activated. You can now:</p>
 
     <ul style="margin: 20px 0; padding-left: 20px;">
       <li>Register for events and activities</li>
@@ -204,13 +216,13 @@ async function sendWelcomeEmail({ email, username }) {
 
     <p style="margin-top: 20px;">
       <strong>Jazak Allah Khair,</strong><br>
-      The NSIA Team
+      The ${orgName} Team
     </p>
   </div>
 
   <div style="text-align: center; font-size: 12px; color: #888;">
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>
@@ -218,7 +230,7 @@ async function sendWelcomeEmail({ email, username }) {
 
   return sendEmail({
     to: email,
-    subject: 'Welcome to NSIA - Account Activated',
+    subject: `Welcome to ${orgName} - Account Activated`,
     html,
   });
 }
@@ -228,7 +240,10 @@ async function sendWelcomeEmail({ email, username }) {
  */
 async function sendNewEventEmail({ email, username, event }) {
   const appUrl = process.env.APP_URL || 'http://localhost:3001';
-  const mobileScheme = process.env.MOBILE_SCHEME || 'nsia';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
   const eventLink = `${mobileScheme}://event/${event.id}`;
 
   const html = `
@@ -237,18 +252,18 @@ async function sendNewEventEmail({ email, username, event }) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>New Event at NSIA</title>
+  <title>New Event at ${orgName}</title>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #1a5f2a; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #1a5f2a; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #f8f9fa; border-radius: 12px; padding: 30px; margin-bottom: 20px;">
     <h2 style="margin-top: 0; color: #1a5f2a;">New Event: ${event.title}</h2>
     <p>Assalamu Alaikum ${username || 'there'},</p>
-    <p>We're excited to announce a new event at NSIA!</p>
+    <p>We're excited to announce a new event!</p>
 
     <div style="background: white; border-radius: 8px; padding: 20px; margin: 20px 0; border-left: 4px solid #1a5f2a;">
       <h3 style="margin: 0 0 10px 0; color: #1a5f2a;">${event.title}</h3>
@@ -266,8 +281,8 @@ async function sendNewEventEmail({ email, username, event }) {
 
   <div style="text-align: center; font-size: 12px; color: #888;">
     <p>You received this email because you have event notifications enabled.</p>
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>
@@ -284,18 +299,22 @@ async function sendNewEventEmail({ email, username, event }) {
  * Send announcement notification email
  */
 async function sendAnnouncementEmail({ email, username, announcement }) {
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
+
   const html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Announcement from NSIA</title>
+  <title>Announcement from ${orgName}</title>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #1a5f2a; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #1a5f2a; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #fff3cd; border-radius: 12px; padding: 30px; margin-bottom: 20px; border: 1px solid #ffc107;">
@@ -308,14 +327,14 @@ async function sendAnnouncementEmail({ email, username, announcement }) {
 
     <p style="margin-top: 20px; font-size: 14px; color: #666;">
       <strong>Jazak Allah Khair,</strong><br>
-      The NSIA Team
+      The ${orgName} Team
     </p>
   </div>
 
   <div style="text-align: center; font-size: 12px; color: #888;">
     <p>You received this email because you have announcement notifications enabled.</p>
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>
@@ -323,7 +342,7 @@ async function sendAnnouncementEmail({ email, username, announcement }) {
 
   return sendEmail({
     to: email,
-    subject: `NSIA Announcement: ${announcement.title}`,
+    subject: `${orgName} Announcement: ${announcement.title}`,
     html,
   });
 }
@@ -332,7 +351,10 @@ async function sendAnnouncementEmail({ email, username, announcement }) {
  * Send event registration confirmation email
  */
 async function sendRegistrationConfirmationEmail({ email, username, event, registration }) {
-  const mobileScheme = process.env.MOBILE_SCHEME || 'nsia';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const orgTagline = process.env.ORG_TAGLINE || '';
+  const orgAddress = process.env.ORG_ADDRESS || '';
   const ticketLink = registration.ticketId ? `${mobileScheme}://ticket/${registration.ticketId}` : '';
 
   const html = `
@@ -345,8 +367,8 @@ async function sendRegistrationConfirmationEmail({ email, username, event, regis
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="text-align: center; margin-bottom: 30px;">
-    <h1 style="color: #1a5f2a; margin: 0;">NSIA</h1>
-    <p style="color: #666; margin: 5px 0;">North Shore Islamic Association</p>
+    <h1 style="color: #1a5f2a; margin: 0;">${orgName}</h1>
+    ${orgTagline ? `<p style="color: #666; margin: 5px 0;">${orgTagline}</p>` : ''}
   </div>
 
   <div style="background: #d4edda; border-radius: 12px; padding: 30px; margin-bottom: 20px; border: 1px solid #28a745;">
@@ -373,8 +395,8 @@ async function sendRegistrationConfirmationEmail({ email, username, event, regis
   </div>
 
   <div style="text-align: center; font-size: 12px; color: #888;">
-    <p>&copy; ${new Date().getFullYear()} North Shore Islamic Association. All rights reserved.</p>
-    <p>46 Tawa Road, Albany, Auckland, New Zealand</p>
+    <p>&copy; ${new Date().getFullYear()} ${orgName}. All rights reserved.</p>
+    ${orgAddress ? `<p>${orgAddress}</p>` : ''}
   </div>
 </body>
 </html>

@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/services/api';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, ORG_NAME } from '../../src/constants/config';
 
 interface NotificationPreferences {
   events: boolean;
@@ -99,7 +99,7 @@ export default function NotificationSettingsScreen() {
     {
       key: 'announcements' as const,
       title: 'Announcements',
-      description: 'Important announcements from NSIA',
+      description: `Important announcements from ${ORG_NAME}`,
       icon: 'megaphone-outline',
     },
     {

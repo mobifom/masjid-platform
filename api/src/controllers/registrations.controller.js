@@ -48,9 +48,10 @@ async function getUserRegistrations(req, res) {
   const upcoming = [];
   const past = [];
 
+  const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
   for (const reg of registrations) {
     const year = new Date().getFullYear();
-    const ticketNumber = `NSIA-${year}-${reg.event_id}-${reg.submission_id}`;
+    const ticketNumber = `${ticketPrefix}-${year}-${reg.event_id}-${reg.submission_id}`;
 
     const registrationData = {
       submission_id: reg.submission_id,
@@ -140,7 +141,8 @@ async function getRegistration(req, res) {
   }
 
   const year = new Date().getFullYear();
-  const ticketNumber = `NSIA-${year}-${registration.event_id}-${registration.submission_id}`;
+  const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
+  const ticketNumber = `${ticketPrefix}-${year}-${registration.event_id}-${registration.submission_id}`;
 
   let guestDetails = [];
   try {

@@ -11,7 +11,8 @@ const QRCode = require('qrcode');
  */
 function generateTicketNumber(eventId, submissionId) {
   const year = new Date().getFullYear();
-  return `NSIA-${year}-${eventId}-${submissionId}`;
+  const ticketPrefix = process.env.TICKET_PREFIX || 'TKT';
+  return `${ticketPrefix}-${year}-${eventId}-${submissionId}`;
 }
 
 /**

@@ -13,7 +13,7 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../src/store/authStore';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, ORG_NAME, APP_VERSION } from '../../src/constants/config';
 
 interface MenuItemProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -118,7 +118,7 @@ export default function ProfileScreen() {
           />
           <MenuItem
             icon="information-circle-outline"
-            label="About NSIA"
+            label={`About ${ORG_NAME}`}
             onPress={() => router.push('/settings/about')}
           />
         </View>
@@ -137,7 +137,7 @@ export default function ProfileScreen() {
       </View>
 
       {/* Version */}
-      <Text style={styles.version}>NSIA Mobile v1.0.0</Text>
+      <Text style={styles.version}>{ORG_NAME} Mobile v{APP_VERSION}</Text>
     </ScrollView>
   );
 }

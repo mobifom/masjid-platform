@@ -6,7 +6,7 @@
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../src/constants/config';
+import { COLORS, ORG_NAME } from '../src/constants/config';
 
 export default function ActivationSuccessScreen() {
   return (
@@ -18,7 +18,7 @@ export default function ActivationSuccessScreen() {
 
         <Text style={styles.title}>Account Activated!</Text>
         <Text style={styles.message}>
-          Assalamu Alaikum! Your NSIA account has been successfully activated.
+          Assalamu Alaikum! Your {ORG_NAME} account has been successfully activated.
         </Text>
         <Text style={styles.submessage}>
           You can now log in and access all features including event registration, prayer times, and more.

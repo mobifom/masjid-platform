@@ -24,10 +24,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
 
   login: async (email: string, password: string) => {
     try {
-      console.log('Attempting login with:', email);
-      console.log('API URL:', require('../constants/config').API_URL);
       const response = await api.login(email, password);
-      console.log('Login response:', response);
 
       if (response.success) {
         await storage.setItem(STORAGE_KEYS.AUTH_TOKEN, response.access_token);

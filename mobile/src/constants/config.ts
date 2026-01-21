@@ -23,6 +23,15 @@ export const DRUPAL_URL = expoConfig.drupalUrl || 'http://localhost:8000';
 // Prayer Times
 export const MASJID_GUID = expoConfig.masjidGuid || 'a20258ef-3d9f-4f5c-8153-86cd42b4fdea';
 
+// Organization Branding - loaded from environment config
+export const ORG_NAME = expoConfig.orgName || 'Masjid Platform';
+export const ORG_SHORT_NAME = expoConfig.orgShortName || 'Masjid';
+export const ORG_TAGLINE = expoConfig.orgTagline || '';
+export const ORG_EMAIL = expoConfig.orgEmail || 'info@example.com';
+export const ORG_FEEDBACK_EMAIL = expoConfig.orgFeedbackEmail || 'feedback@example.com';
+export const MOBILE_SCHEME = expoConfig.mobileScheme || 'app';
+export const APP_VERSION = expoConfig.appVersion || '1.0.0';
+
 // Log configuration in development
 if (DEBUG_MODE && __DEV__) {
   console.log('=== App Configuration ===');

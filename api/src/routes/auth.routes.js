@@ -4,11 +4,34 @@
 
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 
 const authController = require('../controllers/auth.controller');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
+
+// Strict rate limiting for sensitive auth endpoints
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 attempts per window
+  message: {
+    success: false,
+    error: 'Too many attempts. Please try again in 15 minutes.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Less strict rate limiting for account activation
+const activationRateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10, // 10 attempts per hour
+  message: {
+    success: false,
+    error: 'Too many activation attempts. Please try again later.'
+  },
+});
 
 // Validation rules
 const loginValidation = [
@@ -19,7 +42,11 @@ const loginValidation = [
 const registerValidation = [
   body('email').isEmail().withMessage('Valid email is required'),
   body('username').isLength({ min: 3 }).withMessage('Username must be at least 3 characters'),
-  body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+  body('password')
+    .isLength({ min: 12 }).withMessage('Password must be at least 12 characters')
+    .matches(/[A-Z]/).withMessage('Password must contain at least one uppercase letter')
+    .matches(/[a-z]/).withMessage('Password must contain at least one lowercase letter')
+    .matches(/[0-9]/).withMessage('Password must contain at least one number'),
   body('first_name').optional().isString(),
   body('last_name').optional().isString(),
 ];
@@ -30,7 +57,11 @@ const emailValidation = [
 
 const resetPasswordValidation = [
   body('token').notEmpty().withMessage('Reset token is required'),
-  body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+  body('password')
+    .isLength({ min: 12 }).withMessage('Password must be at least 12 characters')
+    .matches(/[A-Z]/).withMessage('Password must contain at least one uppercase letter')
+    .matches(/[a-z]/).withMessage('Password must contain at least one lowercase letter')
+    .matches(/[0-9]/).withMessage('Password must contain at least one number'),
 ];
 
 const refreshTokenValidation = [
@@ -54,13 +85,13 @@ const validate = (req, res, next) => {
  * POST /api/auth/login
  * Login with username/password
  */
-router.post('/login', loginValidation, validate, asyncHandler(authController.login));
+router.post('/login', authRateLimiter, loginValidation, validate, asyncHandler(authController.login));
 
 /**
  * POST /api/auth/register
  * Register a new user
  */
-router.post('/register', registerValidation, validate, asyncHandler(authController.register));
+router.post('/register', authRateLimiter, registerValidation, validate, asyncHandler(authController.register));
 
 /**
  * GET /api/auth/activate
@@ -72,13 +103,13 @@ router.get('/activate', asyncHandler(authController.activateAccount));
  * POST /api/auth/resend-activation
  * Resend activation email
  */
-router.post('/resend-activation', emailValidation, validate, asyncHandler(authController.resendActivation));
+router.post('/resend-activation', activationRateLimiter, emailValidation, validate, asyncHandler(authController.resendActivation));
 
 /**
  * POST /api/auth/forgot-password
  * Request password reset
  */
-router.post('/forgot-password', emailValidation, validate, asyncHandler(authController.forgotPassword));
+router.post('/forgot-password', authRateLimiter, emailValidation, validate, asyncHandler(authController.forgotPassword));
 
 /**
  * GET /api/auth/validate-reset-token
@@ -90,7 +121,7 @@ router.get('/validate-reset-token', asyncHandler(authController.validateResetTok
  * POST /api/auth/reset-password
  * Reset password with token
  */
-router.post('/reset-password', resetPasswordValidation, validate, asyncHandler(authController.resetPassword));
+router.post('/reset-password', authRateLimiter, resetPasswordValidation, validate, asyncHandler(authController.resetPassword));
 
 /**
  * POST /api/auth/oauth/google

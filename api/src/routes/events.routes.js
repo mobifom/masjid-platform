@@ -36,6 +36,12 @@ router.get('/:id', optionalAuth, asyncHandler(eventsController.getEvent));
 router.get('/:id/availability', asyncHandler(eventsController.checkAvailability));
 
 /**
+ * GET /api/events/:id/calculate-price
+ * Calculate event price with discounts
+ */
+router.get('/:id/calculate-price', asyncHandler(eventsController.calculatePrice));
+
+/**
  * POST /api/events/:id/register
  * Register for a free event
  */

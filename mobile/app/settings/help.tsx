@@ -13,7 +13,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../src/constants/config';
+import { COLORS, ORG_NAME, ORG_EMAIL, ORG_FEEDBACK_EMAIL } from '../../src/constants/config';
 
 interface FAQItem {
   question: string;
@@ -43,7 +43,7 @@ const FAQ_ITEMS: FAQItem[] = [
   },
   {
     question: 'Can I get a refund for a paid event?',
-    answer: 'Refund policies vary by event. Please contact the NSIA office directly for refund requests. Contact details are available below.',
+    answer: 'Refund policies vary by event. Please contact us directly for refund requests. Contact details are available below.',
   },
   {
     question: 'How do I reset my password?',
@@ -61,7 +61,7 @@ export default function HelpScreen() {
   const handleContact = (type: 'email' | 'phone' | 'website') => {
     switch (type) {
       case 'email':
-        Linking.openURL('mailto:info@nsia.org.nz?subject=NSIA App Support');
+        Linking.openURL(`mailto:${ORG_EMAIL}?subject=${ORG_NAME} App Support`);
         break;
       case 'phone':
         Linking.openURL('tel:+6494436985');
@@ -79,7 +79,7 @@ export default function HelpScreen() {
       [
         {
           text: 'Email',
-          onPress: () => Linking.openURL('mailto:feedback@nsia.org.nz?subject=NSIA App Feedback'),
+          onPress: () => Linking.openURL(`mailto:${ORG_FEEDBACK_EMAIL}?subject=${ORG_NAME} App Feedback`),
         },
         {
           text: 'Cancel',

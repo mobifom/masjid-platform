@@ -28,7 +28,9 @@ router.get('/status', optionalAuth, asyncHandler(paymentsController.getPaymentSt
  */
 router.get('/success', (req, res) => {
   const { session_id } = req.query;
-  const deepLink = `nsia://payment-success${session_id ? `?session_id=${session_id}` : ''}`;
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const orgName = process.env.ORG_NAME || 'Masjid Platform';
+  const deepLink = `${mobileScheme}://payment-success${session_id ? `?session_id=${session_id}` : ''}`;
 
   // Serve an HTML page that redirects to the app
   res.send(`
@@ -89,7 +91,7 @@ router.get('/success', (req, res) => {
         <div class="icon">✓</div>
         <h1>Payment Successful!</h1>
         <p>Your payment has been processed. Redirecting you back to the app...</p>
-        <a href="${deepLink}" class="button">Open NSIA App</a>
+        <a href="${deepLink}" class="button">Open App</a>
         <p class="loading">If you're not redirected automatically, tap the button above.</p>
       </div>
       <script>
@@ -111,7 +113,8 @@ router.get('/success', (req, res) => {
  * Web redirect endpoint for Stripe cancel - redirects to mobile app deep link
  */
 router.get('/cancel', (req, res) => {
-  const deepLink = 'nsia://payment-cancel';
+  const mobileScheme = process.env.MOBILE_SCHEME || 'app';
+  const deepLink = `${mobileScheme}://payment-cancel`;
 
   res.send(`
     <!DOCTYPE html>
